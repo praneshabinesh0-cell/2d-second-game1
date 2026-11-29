@@ -1,0 +1,1628 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101820">
+  <title>G0917: Dynamo Anemometer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #101820;
+      color: #d7e4e9;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 50% 42%, #24343a 0%, #17232a 48%, #0c1319 100%);
+    }
+
+    main {
+      width: min(100vw, 1120px);
+      padding: 18px;
+    }
+
+    .frame {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #53656a;
+      border-radius: 8px;
+      background: #101820;
+      box-shadow: 0 18px 70px #0009, 0 0 0 5px #0b1115;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 3 / 2;
+      touch-action: none;
+    }
+
+    .caption {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 4px 0;
+      color: #91a5a9;
+      font-size: 11px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    @media (max-width: 600px) {
+      main { padding: 7px; }
+      .caption { font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="frame">
+      <canvas id="game" aria-label="Dynamo Anemometer game"></canvas>
+    </div>
+    <div class="caption">
+      <span>G0917 / Turbine pit operations</span>
+      <span>1–5 select a stage · Synchronize every flywheel to proceed</span>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const WIDTH = 960;
+      const HEIGHT = 640;
+      const TAU = Math.PI * 2;
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const LEVELS = [
+        {
+          name: "UPDRAFT BASICS",
+          spawn: { x: 480, y: 170 },
+          targetMin: 155,
+          targetMax: 255,
+          syncSeconds: 3,
+          rpmScale: 360,
+          shadowDelay: 3,
+          decayRate: 2.2,
+          energy: 4,
+          backspinInterval: 28,
+          towers: [
+            { x: 290, y: 463, rpm: 112, phase: .3 },
+            { x: 670, y: 463, rpm: 216, phase: 1.6 }
+          ],
+          windZones: [
+            { x: 105, y: 145, w: 230, h: 270, dirX: .08, dirY: -1, strength: 78, phase: 0 },
+            { x: 625, y: 145, w: 230, h: 270, dirX: -.08, dirY: -1, strength: 84, phase: 2.2 }
+          ]
+        },
+        {
+          name: "CROSSWIND ARRAY",
+          spawn: { x: 480, y: 165 },
+          targetMin: 180,
+          targetMax: 280,
+          syncSeconds: 3,
+          rpmScale: 360,
+          shadowDelay: 3,
+          decayRate: 3.2,
+          energy: 3,
+          backspinInterval: 19,
+          towers: [
+            { x: 205, y: 463, rpm: 116, phase: .3 },
+            { x: 480, y: 463, rpm: 245, phase: 1.6 },
+            { x: 755, y: 463, rpm: 78, phase: 2.8 }
+          ],
+          windZones: [
+            { x: 70, y: 145, w: 390, h: 150, dirX: 1, dirY: .16, strength: 145, phase: 0 },
+            { x: 500, y: 145, w: 390, h: 150, dirX: -1, dirY: .23, strength: 160, phase: 2.2 },
+            { x: 300, y: 255, w: 360, h: 190, dirX: .18, dirY: -1, strength: 132, phase: 4.1 }
+          ]
+        },
+        {
+          name: "OPPOSING TURBINES",
+          spawn: { x: 480, y: 165 },
+          targetMin: 220,
+          targetMax: 320,
+          syncSeconds: 3,
+          rpmScale: 500,
+          shadowDelay: 3,
+          decayRate: 5.8,
+          energy: 3,
+          backspinInterval: 16,
+          towers: [
+            { x: 155, y: 463, rpm: 160, targetMin: 150, targetMax: 220, decayRate: 6.4, phase: .3 },
+            { x: 480, y: 463, rpm: 305, targetMin: 270, targetMax: 340, decayRate: 5.6, phase: 1.6 },
+            { x: 805, y: 463, rpm: 430, targetMin: 390, targetMax: 470, decayRate: 6.1, phase: 2.8 }
+          ],
+          windZones: [
+            { x: 60, y: 145, w: 390, h: 170, dirX: 1, dirY: .08, strength: 175, phase: .5 },
+            { x: 510, y: 145, w: 390, h: 170, dirX: -1, dirY: -.06, strength: 190, phase: 2.5 },
+            { x: 355, y: 305, w: 250, h: 115, dirX: .1, dirY: -1, strength: 145, phase: 4.2 }
+          ]
+        },
+        {
+          name: "THE FOURFOLD PIT",
+          spawn: { x: 480, y: 128 },
+          targetMin: 220,
+          targetMax: 310,
+          syncSeconds: 3,
+          rpmScale: 480,
+          shadowDelay: 3,
+          decayRate: 4.7,
+          energy: 3,
+          backspinInterval: 11,
+          backspinWarning: 1.5,
+          backspinActive: 1.2,
+          towers: [
+            { x: 140, y: 463, rpm: 145, phase: .2 },
+            { x: 365, y: 463, rpm: 275, phase: 1.1 },
+            { x: 595, y: 463, rpm: 330, phase: 2.2 },
+            { x: 820, y: 463, rpm: 175, phase: 3.3 }
+          ],
+          windZones: [
+            { x: 70, y: 160, w: 280, h: 170, dirX: 1, dirY: .1, strength: 145, phase: .2 },
+            { x: 610, y: 160, w: 280, h: 170, dirX: -1, dirY: .1, strength: 150, phase: 1.7 },
+            { x: 350, y: 85, w: 260, h: 355, dirX: .05, dirY: 1, strength: 225, phase: 3.2 }
+          ]
+        },
+        {
+          name: "THE DYNAMO CORE",
+          spawn: { x: 480, y: 128 },
+          targetMin: 255,
+          targetMax: 325,
+          syncSeconds: 3.5,
+          rpmScale: 540,
+          shadowDelay: 3,
+          decayRate: 5.2,
+          energy: 3,
+          backspinInterval: 9,
+          backspinWarning: 1.5,
+          backspinActive: 1.2,
+          towers: [
+            { x: 105, y: 463, rpm: 185, phase: .1 },
+            { x: 292, y: 463, rpm: 350, phase: .9 },
+            { x: 480, y: 463, rpm: 255, phase: 1.8 },
+            { x: 668, y: 463, rpm: 405, phase: 2.7 },
+            { x: 855, y: 463, rpm: 215, phase: 3.6 }
+          ],
+          windZones: [
+            { x: 50, y: 130, w: 190, h: 270, dirX: 1, dirY: .12, strength: 175, phase: .1 },
+            { x: 220, y: 150, w: 200, h: 255, dirX: -1, dirY: -.08, strength: 190, phase: 1.1 },
+            { x: 390, y: 110, w: 180, h: 320, dirX: .08, dirY: -1, strength: 210, phase: 2.1 },
+            { x: 550, y: 150, w: 200, h: 255, dirX: 1, dirY: .08, strength: 190, phase: 3.1 },
+            { x: 720, y: 130, w: 190, h: 270, dirX: -1, dirY: -.12, strength: 175, phase: 4.1 }
+          ]
+        }
+      ];
+      const gameState = {
+        mode: "START", stageIndex: 0, elapsed: 0, syncTimer: 0, bestHold: 0,
+        failureCause: "", returnMode: "START", summary: null
+      };
+      const keys = new Set();
+      const particles = [];
+      const particlePool = [];
+      const MAX_PARTICLES = 650;
+      const shockwaves = [];
+      const pathHistory = [];
+      const windZones = [];
+      const towers = [];
+      const drone = {
+        x: 480, y: 166, vx: 0, vy: 0, rotorAngle: 0, cupOpenness: .52,
+        radius: 15, energy: 3, invulnerable: 0, thrustCooldown: 0, thrustFlash: 0
+      };
+      let lastTime = 0;
+      let audioContext = null;
+      let audioMaster = null;
+      let windFilter = null;
+      let windGain = null;
+      let coilOscillator = null;
+      let coilGain = null;
+      let alarmOscillator = null;
+      let alarmGain = null;
+      let audioMuted = false;
+      let volumeMode = 0;
+      let gameSpeed = 1;
+      let assistMode = false;
+      let windParticleClock = 0;
+      const backspin = {
+        phase: "CALM", timer: 0, interval: 28, warningDuration: 1.5,
+        activeDuration: 1.2, direction: 1
+      };
+      let currentTime = 0;
+      let shadow = null;
+      let pointerX = null;
+      let pointerAim = false;
+      let hitStopRemaining = 0;
+      let shakeTime = 0;
+      let shakeDuration = 0;
+      let shakeIntensity = 0;
+      let frameStats = { fps: 60, elapsed: 0, frames: 0 };
+      let controlBuffer = { tilt: 0, cup: 0, expiresAt: 0 };
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(WIDTH * dpr);
+        canvas.height = Math.round(HEIGHT * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      function ensureAudio() {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return false;
+        if (audioContext) {
+          if (audioContext.state === "suspended") audioContext.resume();
+          return true;
+        }
+        // Keep one ambient graph alive; only short feedback tones create transient nodes.
+        audioContext = new AudioCtor();
+        audioMaster = audioContext.createGain();
+        audioMaster.connect(audioContext.destination);
+        audioMaster.gain.value = volumeMode === 0 ? .8 : volumeMode === 1 ? .35 : 0;
+
+        const humA = audioContext.createOscillator();
+        const humAGain = audioContext.createGain();
+        humA.type = "sine";
+        humA.frequency.value = 48;
+        humAGain.gain.value = .025;
+        humA.connect(humAGain).connect(audioMaster);
+        humA.start();
+        const humB = audioContext.createOscillator();
+        const humBGain = audioContext.createGain();
+        humB.type = "triangle";
+        humB.frequency.value = 97;
+        humBGain.gain.value = .009;
+        humB.connect(humBGain).connect(audioMaster);
+        humB.start();
+
+        const noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+        const noise = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
+        const wind = audioContext.createBufferSource();
+        wind.buffer = noiseBuffer;
+        wind.loop = true;
+        windFilter = audioContext.createBiquadFilter();
+        windFilter.type = "lowpass";
+        windFilter.frequency.value = 700;
+        windGain = audioContext.createGain();
+        windGain.gain.value = .008;
+        wind.connect(windFilter).connect(windGain).connect(audioMaster);
+        wind.start();
+
+        coilOscillator = audioContext.createOscillator();
+        coilOscillator.type = "sawtooth";
+        coilOscillator.frequency.value = 140;
+        coilGain = audioContext.createGain();
+        coilGain.gain.value = .001;
+        coilOscillator.connect(coilGain).connect(audioMaster);
+        coilOscillator.start();
+
+        alarmOscillator = audioContext.createOscillator();
+        alarmOscillator.type = "square";
+        alarmOscillator.frequency.value = 520;
+        alarmGain = audioContext.createGain();
+        alarmGain.gain.value = 0;
+        alarmOscillator.connect(alarmGain).connect(audioMaster);
+        alarmOscillator.start();
+        return true;
+      }
+
+      function updateAudio() {
+        if (!audioContext || !audioMaster) return;
+        const now = audioContext.currentTime;
+        const averageOpenness = drone.cupOpenness;
+        const averageRpm = towers.length
+          ? towers.reduce((sum, tower) => sum + tower.rpm, 0) / towers.length
+          : 100;
+        const charge = towers.length
+          ? towers.reduce((sum, tower) => sum + tower.coilCharge, 0) / towers.length
+          : 0;
+        windFilter.frequency.setTargetAtTime(420 + averageOpenness * 1800, now, .08);
+        windGain.gain.setTargetAtTime(.004 + averageOpenness * .018, now, .08);
+        coilOscillator.frequency.setTargetAtTime(85 + averageRpm * .9, now, .08);
+        coilGain.gain.setTargetAtTime(.002 + charge * .018, now, .08);
+        const alarm = gameState.mode === "PLAYING" && backspin.phase === "WARNING"
+          ? .022 * (.5 + .5 * Math.sin(currentTime * 18))
+          : gameState.mode === "PLAYING" && backspin.phase === "SPIKE" ? .012 : 0;
+        if (backspin.phase === "WARNING") {
+          alarmOscillator.frequency.setTargetAtTime(460 + 220 * (.5 + .5 * Math.sin(currentTime * 7)), now, .04);
+        }
+        alarmGain.gain.setTargetAtTime(alarm, now, .025);
+      }
+
+      function playTone(frequency, duration = .09, type = "sine", volume = .035) {
+        if (!ensureAudio() || audioMuted) return;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        gain.gain.setValueAtTime(volume, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + duration);
+        oscillator.connect(gain);
+        gain.connect(audioMaster);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration);
+      }
+
+      function requestShake(intensity, duration) {
+        shakeIntensity = Math.max(shakeIntensity, intensity);
+        shakeDuration = Math.max(shakeDuration, duration);
+        shakeTime = Math.max(shakeTime, duration);
+      }
+
+      function configureStage(stageIndex, mode) {
+        const level = LEVELS[stageIndex];
+        gameState.stageIndex = stageIndex;
+        gameState.mode = mode;
+        gameState.elapsed = 0;
+        gameState.syncTimer = 0;
+        gameState.bestHold = 0;
+        gameState.failureCause = "";
+        gameState.summary = null;
+        drone.x = level.spawn.x;
+        drone.y = level.spawn.y;
+        drone.vx = 0;
+        drone.vy = 0;
+        drone.rotorAngle = 0;
+        drone.cupOpenness = .52;
+        drone.energy = level.energy;
+        drone.invulnerable = 0;
+        drone.thrustCooldown = 0;
+        drone.thrustFlash = 0;
+        towers.length = 0;
+        for (const spec of level.towers) {
+          towers.push({
+            ...spec,
+            targetMin: spec.targetMin ?? level.targetMin,
+            targetMax: spec.targetMax ?? level.targetMax,
+            decayRate: spec.decayRate ?? level.decayRate,
+            gaugeMax: level.rpmScale,
+            initialRpm: spec.rpm,
+            coilCharge: 0
+          });
+        }
+        windZones.length = 0;
+        for (const zone of level.windZones) windZones.push({ ...zone });
+        clearParticles();
+        shockwaves.length = 0;
+        pathHistory.length = 0;
+        backspin.phase = "CALM";
+        backspin.timer = 0;
+        backspin.interval = level.backspinInterval;
+        backspin.warningDuration = level.backspinWarning ?? 1.5;
+        backspin.activeDuration = level.backspinActive ?? 1.2;
+        backspin.direction = Math.random() < .5 ? -1 : 1;
+        windParticleClock = 0;
+        currentTime = 0;
+        shadow = null;
+        pointerAim = false;
+        pointerX = null;
+        hitStopRemaining = 0;
+        shakeTime = 0;
+        drone.windShear = 0;
+        drone.accelX = 0;
+        drone.accelY = 0;
+        controlBuffer = { tilt: 0, cup: 0, expiresAt: 0 };
+      }
+
+      function resetGame() {
+        configureStage(gameState.stageIndex, "PLAYING");
+        playTone(480, .12);
+      }
+
+      function setState(next) {
+        gameState.mode = next;
+        if (next === "STAGE_CLEAR") {
+          gameState.summary = {
+            stage: gameState.stageIndex + 1,
+            name: LEVELS[gameState.stageIndex].name,
+            elapsed: gameState.elapsed,
+            bestHold: gameState.bestHold,
+            score: Math.max(0, Math.round(LEVELS[gameState.stageIndex].syncSeconds * 1000 - gameState.elapsed * 8))
+          };
+          playTone(740, .25, "triangle", .05);
+          requestShake(6, .45);
+          for (const tower of towers) burst(tower.x, tower.y, "#68f4e3", 22);
+        }
+        if (next === "GAME_OVER") {
+          gameState.summary = {
+            cause: gameState.failureCause || "TURBINE CRASH",
+            stage: gameState.stageIndex + 1,
+            elapsed: gameState.elapsed
+          };
+        }
+        if (next === "GAME_OVER") playTone(100, .4, "sawtooth", .04);
+      }
+
+      function advanceAfterClear() {
+        if (gameState.stageIndex + 1 < LEVELS.length) {
+          configureStage(gameState.stageIndex + 1, "PLAYING");
+          playTone(540, .16, "triangle", .045);
+        } else {
+          setState("COMPLETE");
+        }
+      }
+
+      configureStage(0, "START");
+
+      function addParticle(x, y, color, options = {}) {
+        if (particles.length >= MAX_PARTICLES) return;
+        const angle = options.angle ?? Math.random() * TAU;
+        const speed = options.speed ?? 60 + Math.random() * 150;
+        const particle = particlePool.pop() || {};
+        Object.assign(particle, {
+          x, y,
+          vx: options.vx ?? Math.cos(angle) * speed,
+          vy: options.vy ?? Math.sin(angle) * speed,
+          life: options.life ?? .35 + Math.random() * .45,
+          maxLife: options.life ?? .35 + Math.random() * .45,
+          color, size: options.size ?? 1.5 + Math.random() * 2,
+          wind: options.wind ?? false,
+          zone: options.zone ?? null,
+          speed: options.speed ?? speed,
+          phase: options.phase ?? Math.random() * TAU
+        });
+        particles.push(particle);
+      }
+
+      function releaseParticle(index) {
+        // Swap-remove keeps the active list compact and recycles expired particles.
+        const particle = particles[index];
+        particles[index] = particles[particles.length - 1];
+        particles.pop();
+        if (particlePool.length < MAX_PARTICLES) particlePool.push(particle);
+      }
+
+      function clearParticles() {
+        while (particles.length) releaseParticle(particles.length - 1);
+      }
+
+      function emitWindParticles(dt) {
+        windParticleClock += dt;
+        if (windParticleClock <= .05) return;
+        windParticleClock %= .05;
+        for (const zone of windZones) {
+          const direction = backspin.phase === "WARNING" ? -1 : 1;
+          const speed = 55 + Math.random() * 65;
+          addParticle(
+            zone.x + Math.random() * zone.w,
+            zone.y + Math.random() * zone.h,
+            "#6acbd1",
+            {
+              vx: zone.dirX * direction * speed,
+              vy: zone.dirY * direction * speed,
+              wind: true, zone, speed, phase: Math.random() * TAU,
+              life: 1.6, size: 1.25
+            }
+          );
+        }
+      }
+
+      function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const particle = particles[i];
+          if (particle.wind) {
+            const reversal = backspin.phase === "WARNING" ? -1 : 1;
+            const jitter = Math.sin(currentTime * 15 + particle.phase) * reversal;
+            particle.vx = particle.zone.dirX * reversal * particle.speed;
+            particle.vy = particle.zone.dirY * reversal * particle.speed + jitter * 18;
+          }
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.life -= dt;
+          if (particle.life <= 0 || particle.x < 35 || particle.x > 925 || particle.y < 30 || particle.y > 580) {
+            releaseParticle(i);
+          }
+        }
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          shockwaves[i].life -= dt;
+          shockwaves[i].radius += 245 * dt;
+          if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+        }
+      }
+
+      function burst(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) addParticle(x, y, color);
+      }
+
+      function takeDamage(cause = "TURBINE CRASH") {
+        if (drone.invulnerable > 0) return;
+        drone.energy -= 1;
+        gameState.failureCause = cause;
+        drone.invulnerable = 1.1;
+        burst(drone.x, drone.y, "#ff6d52", 18);
+        shockwaves.push({ x: drone.x, y: drone.y, radius: 8, life: .48, maxLife: .48 });
+        if (cause === "SHADOW COLLISION") {
+          hitStopRemaining = .06;
+          requestShake(5, .25);
+        }
+        playTone(145, .22, "square", .045);
+        if (drone.energy <= 0) setState("GAME_OVER");
+      }
+
+      function openHelp() {
+        gameState.returnMode = gameState.mode;
+        gameState.mode = "HELP";
+      }
+
+      function inputDown(event) {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+          event.preventDefault();
+        }
+        if (/^Digit[1-5]$/.test(event.code) && ["START", "BRIEFING"].includes(gameState.mode)) {
+          configureStage(Number(event.code.slice(-1)) - 1, "BRIEFING");
+          ensureAudio();
+          return;
+        }
+        if (event.code === "KeyM" && !event.repeat) {
+          volumeMode = (volumeMode + 1) % 3;
+          audioMuted = volumeMode === 2;
+          if (ensureAudio()) {
+            audioMaster.gain.setTargetAtTime(volumeMode === 0 ? .8 : volumeMode === 1 ? .35 : 0, audioContext.currentTime, .02);
+          }
+          playTone(560, .08);
+          return;
+        }
+        if (event.code === "KeyG" && !event.repeat) {
+          gameSpeed = gameSpeed === .75 ? 1 : gameSpeed === 1 ? 1.25 : .75;
+          return;
+        }
+        if (event.code === "KeyI" && !event.repeat) {
+          assistMode = !assistMode;
+          return;
+        }
+        if (event.code === "KeyH" && !event.repeat) {
+          if (gameState.mode === "HELP") gameState.mode = gameState.returnMode;
+          else openHelp();
+          return;
+        }
+        if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
+          if (gameState.mode === "PLAYING") gameState.mode = "PAUSED";
+          else if (gameState.mode === "PAUSED") gameState.mode = "PLAYING";
+          else if (gameState.mode === "HELP") gameState.mode = gameState.returnMode;
+          return;
+        }
+        if (event.code === "Enter" || event.code === "Space") {
+          if (gameState.mode === "START") {
+            gameState.mode = "BRIEFING";
+            ensureAudio();
+            return;
+          }
+          if (gameState.mode === "BRIEFING") {
+            resetGame();
+            ensureAudio();
+            return;
+          }
+          if (gameState.mode === "HELP") {
+            gameState.mode = gameState.returnMode;
+            return;
+          }
+          if (gameState.mode === "PAUSED") {
+            gameState.mode = "PLAYING";
+            return;
+          }
+          if (gameState.mode !== "PLAYING") {
+            if (gameState.mode === "STAGE_CLEAR") advanceAfterClear();
+            else if (gameState.mode === "COMPLETE") configureStage(0, "BRIEFING");
+            else resetGame();
+            return;
+          }
+        }
+        if (event.code === "KeyR" && gameState.mode !== "START") {
+          resetGame();
+          return;
+        }
+        keys.add(event.code);
+        if (event.code === "KeyA" || event.code === "KeyD" || event.code === "ArrowLeft" || event.code === "ArrowRight") {
+          controlBuffer.tilt = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0)
+            - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+          controlBuffer.expiresAt = currentTime + .12;
+        }
+        if (event.code === "KeyW" || event.code === "KeyS" || event.code === "ArrowUp" || event.code === "ArrowDown") {
+          controlBuffer.cup = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0)
+            - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+          controlBuffer.expiresAt = currentTime + .12;
+        }
+        if (event.code === "Space" && gameState.mode === "PLAYING" && !event.repeat) {
+          triggerThrust();
+        }
+      }
+
+      function inputUp(event) { keys.delete(event.code); }
+      window.addEventListener("keydown", inputDown);
+      window.addEventListener("keyup", inputUp);
+      window.addEventListener("blur", () => keys.clear());
+
+      function canvasPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (event.clientX - rect.left) * WIDTH / rect.width,
+          y: (event.clientY - rect.top) * HEIGHT / rect.height
+        };
+      }
+      canvas.addEventListener("pointermove", event => {
+        const point = canvasPoint(event);
+        pointerX = point.x;
+        if (event.pointerType === "mouse" && event.buttons === 0) pointerAim = true;
+      });
+      canvas.addEventListener("pointerleave", () => { pointerAim = false; });
+      canvas.addEventListener("pointerdown", event => {
+        const point = canvasPoint(event);
+        if (gameState.mode !== "PLAYING") {
+          if (gameState.mode === "START") {
+            gameState.mode = "BRIEFING";
+            ensureAudio();
+          } else if (gameState.mode === "BRIEFING") resetGame();
+          else if (gameState.mode === "HELP") gameState.mode = gameState.returnMode;
+          else if (gameState.mode === "PAUSED") gameState.mode = "PLAYING";
+          else if (gameState.mode === "STAGE_CLEAR") advanceAfterClear();
+          else if (gameState.mode === "COMPLETE") configureStage(0, "BRIEFING");
+          else resetGame();
+          return;
+        }
+        if (event.pointerType !== "mouse") {
+          pointerX = point.x;
+          pointerAim = true;
+        }
+      });
+      canvas.addEventListener("pointerup", event => {
+        if (event.pointerType !== "mouse") pointerAim = false;
+      });
+
+      function triggerThrust() {
+        if (drone.thrustCooldown > 0 || gameState.mode !== "PLAYING") return;
+        drone.thrustCooldown = 1.15;
+        drone.thrustFlash = .22;
+        const nx = Math.sin(drone.rotorAngle);
+        const ny = -Math.cos(drone.rotorAngle);
+        drone.vx += nx * 185;
+        drone.vy += ny * 185;
+        burst(drone.x - nx * 14, drone.y - ny * 14, "#54e2f5", 8);
+        playTone(330, .11, "triangle", .035);
+      }
+
+      function sampleShadow(timestamp) {
+        if (timestamp < 0 || pathHistory.length < 2) return null;
+        for (let i = 1; i < pathHistory.length; i++) {
+          if (pathHistory[i].timestamp >= timestamp) {
+            const before = pathHistory[i - 1];
+            const after = pathHistory[i];
+            const span = Math.max(.001, after.timestamp - before.timestamp);
+            const t = Math.max(0, Math.min(1, (timestamp - before.timestamp) / span));
+            return {
+              x: before.x + (after.x - before.x) * t,
+              y: before.y + (after.y - before.y) * t,
+              rotorAngle: before.rotorAngle + (after.rotorAngle - before.rotorAngle) * t,
+              cupOpenness: before.cupOpenness + (after.cupOpenness - before.cupOpenness) * t,
+              timestamp
+            };
+          }
+        }
+        return null;
+      }
+
+      function updateBackspin(dt) {
+        backspin.timer += dt;
+        if (backspin.phase === "CALM" && backspin.timer >= backspin.interval) {
+          backspin.phase = "WARNING";
+          backspin.timer = 0;
+          playTone(235, .16, "square", .025);
+        } else if (backspin.phase === "WARNING" && backspin.timer >= backspin.warningDuration) {
+          backspin.phase = "SPIKE";
+          backspin.timer = 0;
+          backspin.direction = Math.random() < .5 ? -1 : 1;
+          requestShake(4, .3);
+          playTone(130, .28, "sawtooth", .04);
+        } else if (backspin.phase === "SPIKE" && backspin.timer >= backspin.activeDuration) {
+          backspin.phase = "CALM";
+          backspin.timer = 0;
+          playTone(370, .1, "triangle", .025);
+        }
+      }
+
+      function update(dt) {
+        currentTime += dt;
+        gameState.elapsed += dt;
+        updateBackspin(dt);
+        const level = LEVELS[gameState.stageIndex];
+        drone.invulnerable = Math.max(0, drone.invulnerable - dt);
+        drone.thrustCooldown = Math.max(0, drone.thrustCooldown - dt);
+        drone.thrustFlash = Math.max(0, drone.thrustFlash - dt);
+
+        const heldTilt = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0)
+          - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+        const heldCup = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0)
+          - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+        const tiltInput = heldTilt || (currentTime < controlBuffer.expiresAt ? controlBuffer.tilt : 0);
+        const cupInput = heldCup || (currentTime < controlBuffer.expiresAt ? controlBuffer.cup : 0);
+        if (pointerAim && pointerX !== null) {
+          const desired = Math.max(-.82, Math.min(.82, (pointerX - drone.x) / 230));
+          drone.rotorAngle += (desired - drone.rotorAngle) * Math.min(1, dt * 2.5);
+        } else {
+          drone.rotorAngle += tiltInput * 1.6 * dt;
+        }
+        drone.rotorAngle = Math.max(-.85, Math.min(.85, drone.rotorAngle));
+        drone.cupOpenness = Math.max(0, Math.min(1, drone.cupOpenness + cupInput * .9 * dt));
+
+        let ax = 0;
+        let ay = 248;
+        const openness = drone.cupOpenness;
+        const nx = Math.sin(drone.rotorAngle);
+        const ny = -Math.cos(drone.rotorAngle);
+        ax += nx * openness * 390;
+        ay += ny * openness * 390;
+        ax -= drone.vx * (.34 + (1 - openness) * .32);
+        ay -= drone.vy * (.34 + (1 - openness) * .32);
+        let shearX = 0;
+        let shearY = 0;
+
+        let rpmSiphonedThisFrame = false;
+        for (const zone of windZones) {
+          if (drone.x < zone.x || drone.x > zone.x + zone.w || drone.y < zone.y || drone.y > zone.y + zone.h) continue;
+          const gust = 1 + .13 * Math.sin(currentTime * 1.9 + zone.phase);
+          const forceScale = backspin.phase === "SPIKE" && openness > .3 ? -1.5 : 1;
+          const wx = zone.dirX * zone.strength * gust * forceScale;
+          const wy = zone.dirY * zone.strength * gust * forceScale;
+          const normalFlow = (wx - drone.vx) * nx + (wy - drone.vy) * ny;
+          const capturedFlow = normalFlow * Math.abs(normalFlow) * openness * .012;
+          const windAx = nx * capturedFlow + (wx - drone.vx) * openness * .42;
+          const windAy = ny * capturedFlow + (wy - drone.vy) * openness * .42;
+          ax += windAx;
+          ay += windAy;
+          shearX += windAx;
+          shearY += windAy;
+          if (backspin.phase === "SPIKE" && openness > .3) {
+            const magnitude = Math.hypot(zone.dirX, zone.dirY) || 1;
+            ax -= zone.dirX / magnitude * 260 * openness;
+            ay -= zone.dirY / magnitude * 260 * openness;
+            if (!rpmSiphonedThisFrame) {
+              const nearest = towers.reduce((closest, tower) => {
+                const distance = Math.hypot(drone.x - tower.x, drone.y - tower.y);
+                return !closest || distance < closest.distance ? { tower, distance } : closest;
+              }, null);
+              if (nearest) nearest.tower.rpm = Math.max(0, nearest.tower.rpm - 48 * openness * dt);
+              rpmSiphonedThisFrame = true;
+            }
+          }
+        }
+
+        if (backspin.phase === "SPIKE" && openness > .3) {
+          drone.rotorAngle += backspin.direction * 1.7 * dt;
+          ax += backspin.direction * 105;
+        }
+
+        drone.vx += ax * dt;
+        drone.vy += ay * dt;
+        drone.vx = Math.max(-350, Math.min(350, drone.vx));
+        drone.vy = Math.max(-350, Math.min(350, drone.vy));
+        drone.x += drone.vx * dt;
+        drone.y += drone.vy * dt;
+
+        const left = 43;
+        const right = 917;
+        const ceiling = 48;
+        const wallBounce = .72;
+        if (drone.x - drone.radius < left) {
+          drone.x = left + drone.radius;
+          drone.vx = Math.abs(drone.vx) * wallBounce;
+          burst(drone.x - drone.radius, drone.y, "#ffc16b", 5);
+          requestShake(2.5, .15);
+        } else if (drone.x + drone.radius > right) {
+          drone.x = right - drone.radius;
+          drone.vx = -Math.abs(drone.vx) * wallBounce;
+          burst(drone.x + drone.radius, drone.y, "#ffc16b", 5);
+          requestShake(2.5, .15);
+        }
+        if (drone.y - drone.radius < ceiling) {
+          drone.y = ceiling + drone.radius;
+          drone.vy = Math.abs(drone.vy) * wallBounce;
+          burst(drone.x, drone.y - drone.radius, "#ffc16b", 5);
+          requestShake(2, .12);
+        }
+
+        const waterLine = 566;
+        if (drone.y + drone.radius > waterLine) {
+          drone.y = waterLine - drone.radius;
+          drone.vy = -Math.abs(drone.vy) * .35;
+          drone.vx *= .55;
+          takeDamage("TURBINE CRASH");
+        }
+
+        for (const tower of towers) {
+          const dx = drone.x - tower.x;
+          const dy = drone.y - tower.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance < 34) {
+            const safeDistance = Math.max(distance, .001);
+            const push = 34 - distance;
+            drone.x += dx / safeDistance * push;
+            drone.y += dy / safeDistance * push;
+            const normalVelocity = drone.vx * dx / safeDistance + drone.vy * dy / safeDistance;
+            if (normalVelocity < 0) {
+              drone.vx -= 1.45 * normalVelocity * dx / safeDistance;
+              drone.vy -= 1.45 * normalVelocity * dy / safeDistance;
+              burst(tower.x + dx / safeDistance * 33, tower.y + dy / safeDistance * 33, "#ffd27a", 5);
+            }
+          }
+
+          const induction = Math.max(0, 1 - distance / 104);
+          const kinetic = Math.min(1.7, Math.hypot(drone.vx, drone.vy) / 205);
+          const rotorDrag = openness * (.42 + Math.abs(drone.vx * nx + drone.vy * ny) / 240);
+          const transfer = induction * (10 + kinetic * 23 + rotorDrag * 19);
+          tower.rpm = Math.max(0, tower.rpm - tower.decayRate * dt + transfer * dt);
+          tower.coilCharge = Math.max(0, tower.coilCharge - dt * .55);
+          if (tower.rpm > tower.targetMax && Math.random() < dt * 12) {
+            addParticle(tower.x + (Math.random() - .5) * 48, tower.y + (Math.random() - .5) * 45, "#ff8c56", { life: .25, size: 2.2 });
+          }
+          if (induction > .25 && transfer > 12) {
+            tower.coilCharge = Math.min(1, tower.coilCharge + dt * 2.1);
+            if (Math.random() < dt * 8) {
+              addParticle(tower.x + (drone.x - tower.x) * Math.random(), tower.y + (drone.y - tower.y) * Math.random(), "#6ef2f3", { life: .24, size: 2 });
+            }
+          }
+        }
+
+        const shadowDelay = assistMode ? Math.max(4, level.shadowDelay) : level.shadowDelay;
+        const shadowTime = gameState.elapsed - shadowDelay;
+        pathHistory.push({
+          timestamp: gameState.elapsed, x: drone.x, y: drone.y,
+          rotorAngle: drone.rotorAngle, cupOpenness: drone.cupOpenness
+        });
+        const shadowPoint = sampleShadow(shadowTime);
+        if (shadowPoint) {
+          if (!shadow) shadow = { ...shadowPoint, spawnedAt: gameState.elapsed, radius: 19 };
+          else Object.assign(shadow, shadowPoint);
+          if (gameState.elapsed - shadow.spawnedAt >= .5
+            && Math.hypot(shadow.x - drone.x, shadow.y - drone.y) < shadow.radius + drone.radius) {
+            takeDamage("SHADOW COLLISION");
+          }
+        } else shadow = null;
+        // Keep one sample before the delay boundary so the echo can be interpolated exactly.
+        while (pathHistory.length > 2 && pathHistory[1].timestamp < shadowTime) pathHistory.shift();
+
+        const allInRange = towers.every(tower => tower.rpm >= tower.targetMin && tower.rpm <= tower.targetMax);
+        const previousSync = gameState.syncTimer;
+        gameState.syncTimer = allInRange
+          ? Math.min(level.syncSeconds, gameState.syncTimer + dt)
+          : Math.max(0, gameState.syncTimer - dt * 1.5);
+        gameState.bestHold = Math.max(gameState.bestHold, gameState.syncTimer);
+        if (previousSync < level.syncSeconds - .2 && gameState.syncTimer >= level.syncSeconds - .2) requestShake(2, .15);
+        if (gameState.syncTimer >= level.syncSeconds) setState("STAGE_CLEAR");
+
+        drone.windShear = Math.hypot(shearX, shearY);
+        drone.accelX = ax;
+        drone.accelY = ay;
+        emitWindParticles(dt);
+        updateParticles(dt);
+      }
+
+      function drawBackground() {
+        const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+        gradient.addColorStop(0, "#1c2a30");
+        gradient.addColorStop(.7, "#17242a");
+        gradient.addColorStop(1, "#101b21");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.strokeStyle = "rgba(120,157,160,.08)";
+        ctx.lineWidth = 1;
+        for (let x = 40; x < WIDTH; x += 40) {
+          ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, 565); ctx.stroke();
+        }
+        for (let y = 40; y < 570; y += 40) {
+          ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(920, y); ctx.stroke();
+        }
+        ctx.fillStyle = "#2d3b3e";
+        ctx.fillRect(0, 0, WIDTH, 36);
+        ctx.fillRect(0, 0, 38, HEIGHT);
+        ctx.fillRect(WIDTH - 38, 0, 38, HEIGHT);
+        ctx.fillStyle = "#94a39e";
+        ctx.font = "10px monospace";
+        ctx.fillText("TURBINE PIT / MAINTENANCE BAY 09", 52, 23);
+        ctx.textAlign = "right";
+        const pressureLabel = backspin.phase === "CALM" ? "PRESSURE: NOMINAL"
+          : backspin.phase === "WARNING" ? "PRESSURE SURGE / WARNING" : "BACKSPIN ACTIVE";
+        ctx.fillStyle = backspin.phase === "CALM" ? "#94a39e" : "#ff7468";
+        ctx.fillText(pressureLabel, 908, 23);
+        ctx.textAlign = "left";
+        drawGrate();
+        drawWater();
+        drawPressureGauges();
+      }
+
+      function drawGrate() {
+        ctx.fillStyle = "#29373b";
+        ctx.fillRect(38, 39, 884, 13);
+        ctx.strokeStyle = "#607071";
+        ctx.lineWidth = 2;
+        for (let x = 45; x < 920; x += 17) {
+          ctx.beginPath(); ctx.moveTo(x, 39); ctx.lineTo(x + 7, 52); ctx.stroke();
+        }
+      }
+
+      function drawWater() {
+        ctx.fillStyle = "#102a31";
+        ctx.fillRect(38, 566, 884, 74);
+        ctx.strokeStyle = "#29a6ad";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 8; i++) {
+          const y = 574 + i * 9;
+          ctx.beginPath();
+          for (let x = 40; x <= 920; x += 8) {
+            const py = y + Math.sin(x * .027 + currentTime * 2.3 + i) * 2.2;
+            if (x === 40) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+          }
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#dd6850";
+        ctx.font = "bold 11px monospace";
+        ctx.fillText("CHURNING TURBINE / KEEP CLEAR", 52, 558);
+        ctx.textAlign = "right";
+        ctx.fillText("WATER HAZARD", 910, 558);
+        ctx.textAlign = "left";
+      }
+
+      function drawPressureGauges() {
+        const flashing = backspin.phase !== "CALM";
+        const pulse = flashing ? .55 + .45 * Math.abs(Math.sin(currentTime * 10)) : .18;
+        for (const x of [20, 940]) {
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = flashing ? "#ff564d" : "#6faaa5";
+          ctx.shadowColor = ctx.fillStyle;
+          ctx.shadowBlur = flashing ? 12 : 3;
+          ctx.beginPath();
+          ctx.arc(x, 115, flashing ? 7 : 5, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+          ctx.strokeStyle = flashing ? "#ad5b54" : "#637578";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, 124);
+          ctx.lineTo(x, 143);
+          ctx.stroke();
+        }
+      }
+
+      function drawWindZones() {
+        for (const zone of windZones) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(zone.x, zone.y, zone.w, zone.h);
+          ctx.clip();
+          ctx.fillStyle = "rgba(41,143,153,.065)";
+          ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+          ctx.strokeStyle = "rgba(76,197,204,.18)";
+          ctx.setLineDash([5, 6]);
+          ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+          ctx.setLineDash([]);
+          const reversal = backspin.phase === "WARNING" ? -1 : 1;
+          const flowX = zone.dirX * reversal;
+          const flowY = zone.dirY * reversal;
+          for (let i = 0; i < 6; i++) {
+            const offset = (currentTime * 90 + i * 54) % (zone.w + 70);
+            const x = flowX > 0 ? zone.x + offset - 30 : zone.x + zone.w - offset + 30;
+            const jitter = Math.sin(currentTime * 16 + i + zone.phase) * (backspin.phase === "WARNING" ? -1 : 1);
+            const y = zone.y + 14 + i * (zone.h - 28) / 5 + jitter * 3;
+            ctx.strokeStyle = `rgba(94,211,217,${.22 + .13 * Math.sin(currentTime * 2 + i)})`;
+            ctx.lineWidth = 1.2;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(Math.atan2(flowY, flowX));
+            ctx.beginPath();
+            ctx.moveTo(-7, -4);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(-7, 4);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
+          ctx.fillStyle = "rgba(113,212,215,.54)";
+          ctx.font = "9px monospace";
+          ctx.fillText(`WIND ${Math.round(zone.strength)} m/s`, zone.x + 7, zone.y + 13);
+        }
+      }
+
+      function drawTower(tower, index) {
+        const over = tower.rpm > tower.targetMax;
+        const inRange = tower.rpm >= tower.targetMin && tower.rpm <= tower.targetMax;
+        const color = over ? "#ff6257" : inRange ? "#57df9b" : "#f2ae54";
+        const wobble = over ? Math.sin(currentTime * 20 + tower.phase) * 2.5 : 0;
+        const rpmRatio = Math.min(1, tower.rpm / tower.gaugeMax);
+
+        ctx.save();
+        ctx.translate(tower.x + wobble, tower.y);
+        if (inRange) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = .12 + .08 * Math.sin(currentTime * 5 + tower.phase);
+          ctx.fillStyle = "#48ffa0";
+          ctx.shadowColor = "#48ffa0";
+          ctx.shadowBlur = 28;
+          ctx.beginPath(); ctx.arc(0, 0, 72, 0, TAU); ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = "#4b5148";
+        ctx.fillRect(-28, 16, 56, 68);
+        ctx.fillStyle = "#75664b";
+        ctx.fillRect(-34, 78, 68, 10);
+        ctx.fillStyle = "#2b3433";
+        ctx.fillRect(-10, 78, 20, 25);
+        ctx.strokeStyle = "#b8a16c";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-28, 18, 56, 58);
+        ctx.beginPath(); ctx.moveTo(-26, 34); ctx.lineTo(26, 34); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-26, 62); ctx.lineTo(26, 62); ctx.stroke();
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath(); ctx.moveTo(i * 16, 20); ctx.lineTo(i * 16, 76); ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 68, 0, TAU);
+        ctx.strokeStyle = "rgba(174,184,158,.19)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 68, Math.PI * .72, Math.PI * 2.28);
+        ctx.strokeStyle = "rgba(195,173,118,.3)";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        const start = Math.PI * .72;
+        const sweep = Math.PI * 1.56;
+        ctx.beginPath();
+        ctx.arc(0, 0, 68, start, start + sweep * rpmRatio);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = inRange || over ? 10 : 0;
+        if (over) ctx.globalAlpha = .45 + .55 * Math.abs(Math.sin(currentTime * 10));
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        const needleAngle = start + sweep * rpmRatio;
+        ctx.strokeStyle = "#e9e3ca";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(needleAngle) * 59, Math.sin(needleAngle) * 59);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(currentTime * Math.min(8, tower.rpm / 28) * (over ? 1.08 : 1) + tower.phase);
+        ctx.strokeStyle = over ? "#ffc2a3" : "#d1b879";
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 6; i++) {
+          ctx.rotate(TAU / 6);
+          ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(31, 0); ctx.stroke();
+          ctx.beginPath(); ctx.arc(29, 0, 3, 0, TAU); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = "#baaa7a";
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, TAU); ctx.fill();
+        ctx.fillStyle = "#293439";
+        ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill();
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#c2c8bc";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText(`DYNAMO 0${index + 1}`, 0, 105);
+        ctx.fillStyle = color;
+        ctx.font = "bold 12px monospace";
+        ctx.fillText(`${Math.round(tower.rpm)} RPM`, 0, 120);
+        ctx.fillStyle = "#9caa9f";
+        ctx.font = "8px monospace";
+        ctx.fillText(`${tower.targetMin}—${tower.targetMax}`, 0, 132);
+
+        if (tower.coilCharge > 0) {
+          ctx.globalAlpha = tower.coilCharge * .85;
+          ctx.strokeStyle = "#6ef2f3";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(0, 0, 38, 0, TAU); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+
+      function drawDrone() {
+        if (shadow) {
+          let previous = shadow;
+          let segment = 0;
+          const routeLength = pathHistory.length + 1;
+          const drawTetherSegment = point => {
+            const fade = 1 - segment / routeLength;
+            const cyan = Math.round(224 - fade * 90);
+            const violet = Math.round(140 + fade * 70);
+            ctx.strokeStyle = `rgba(105,${cyan},${violet},${.06 + fade * .24})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(previous.x, previous.y);
+            ctx.lineTo(point.x, point.y);
+            ctx.stroke();
+            previous = point;
+            segment++;
+          };
+          for (const point of pathHistory) {
+            if (point.timestamp > shadow.timestamp) drawTetherSegment(point);
+          }
+          drawTetherSegment(drone);
+
+          ctx.save();
+          const grace = gameState.elapsed - shadow.spawnedAt < .5;
+          ctx.globalAlpha = grace ? .82 : .62;
+          ctx.translate(shadow.x, shadow.y);
+          ctx.rotate(shadow.rotorAngle);
+          ctx.strokeStyle = grace ? "#83f4f4" : "#b17cff";
+          ctx.fillStyle = "rgba(36,28,58,.92)";
+          ctx.lineWidth = 2;
+          ctx.shadowColor = grace ? "#83f4f4" : "#ae79ff";
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.moveTo(-14, -3); ctx.lineTo(-7, -8); ctx.lineTo(7, -8); ctx.lineTo(14, -3);
+          ctx.lineTo(11, 6); ctx.lineTo(-11, 6); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.beginPath(); ctx.arc(0, 0, shadow.radius, 0, TAU); ctx.stroke();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = "#c094ff";
+          ctx.lineWidth = 1.4;
+          for (let bolt = 0; bolt < 4; bolt++) {
+            const angle = currentTime * 5 + bolt * TAU / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(angle) * shadow.radius, Math.sin(angle) * shadow.radius);
+            for (let segment = 1; segment <= 3; segment++) {
+              const distance = shadow.radius + segment * 5;
+              const jitter = Math.sin(currentTime * 37 + bolt * 8 + segment) * 4;
+              ctx.lineTo(Math.cos(angle) * distance + jitter, Math.sin(angle) * distance - jitter);
+            }
+            ctx.stroke();
+          }
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.ellipse(side * 14, 0, 4 + shadow.cupOpenness * 4, 9, currentTime * 2 * side, 0, TAU);
+            ctx.stroke();
+          }
+          ctx.fillStyle = grace ? "#b9ffff" : "#d5b9ff";
+          ctx.font = "8px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(grace ? "ECHO / GRACE" : "SHADOW ECHO", 0, -29);
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(drone.x, drone.y);
+        ctx.rotate(drone.rotorAngle);
+        const flicker = drone.invulnerable > 0 && Math.floor(currentTime * 18) % 2 === 0;
+        ctx.globalAlpha = flicker ? .45 : 1;
+        ctx.strokeStyle = "#73e7ed";
+        ctx.fillStyle = "#253d45";
+        ctx.lineWidth = 2;
+        ctx.shadowColor = "#52dce7";
+        ctx.shadowBlur = 10;
+
+        ctx.beginPath();
+        ctx.moveTo(-19, -2); ctx.lineTo(-8, -9); ctx.lineTo(8, -9); ctx.lineTo(19, -2);
+        ctx.lineTo(15, 9); ctx.lineTo(-15, 9); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#b7f4ef";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(0, 2); ctx.lineTo(9, -4); ctx.stroke();
+        ctx.fillStyle = "#67eff2";
+        ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
+
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(side * 17, -2);
+          ctx.rotate((currentTime * 8 + side) * (drone.cupOpenness > .05 ? 1 : .15));
+          const blade = 5 + drone.cupOpenness * 11;
+          ctx.strokeStyle = "#83edf0";
+          ctx.fillStyle = "rgba(86,212,222,.24)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-2, -3);
+          ctx.quadraticCurveTo(-blade, -blade * .55, -blade, 0);
+          ctx.quadraticCurveTo(-blade * .65, blade * .65, 0, 3);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(2, 3);
+          ctx.quadraticCurveTo(blade, blade * .55, blade, 0);
+          ctx.quadraticCurveTo(blade * .65, -blade * .65, 0, -3);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        if (drone.thrustFlash > 0) {
+          ctx.fillStyle = "#d3fbff";
+          ctx.beginPath();
+          ctx.moveTo(-5, 11); ctx.lineTo(0, 24 + Math.random() * 7); ctx.lineTo(5, 11);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawParticles() {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const particle of particles) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, particle.life / particle.maxLife));
+          ctx.fillStyle = particle.color;
+          ctx.beginPath();
+          ctx.arc(particle.x, particle.y, particle.size, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+
+      function drawTrajectory() {
+        if (gameState.mode !== "PLAYING" && gameState.mode !== "PAUSED") return;
+        const ax = drone.accelX || 0;
+        const ay = drone.accelY || 0;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 1; i <= 8; i++) {
+          const t = i * .0625;
+          const x = drone.x + drone.vx * t + .5 * ax * t * t;
+          const y = drone.y + drone.vy * t + .5 * ay * t * t;
+          ctx.globalAlpha = .4 * (1 - i / 9);
+          ctx.fillStyle = "#70e7ee";
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(1, 2.8 - i * .18), 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawTelemetry() {
+        const x = 744;
+        const y = 108;
+        ctx.fillStyle = "rgba(8,15,19,.78)";
+        ctx.fillRect(x, y, 176, 76);
+        ctx.strokeStyle = "rgba(103,173,179,.46)";
+        ctx.strokeRect(x + .5, y + .5, 175, 75);
+        ctx.fillStyle = "#90b9b8";
+        ctx.font = "bold 8px monospace";
+        ctx.fillText("FLIGHT TELEMETRY", x + 8, y + 12);
+        ctx.textAlign = "right";
+        ctx.fillText(`${frameStats.fps} FPS`, x + 166, y + 12);
+        ctx.font = "9px monospace";
+        ctx.fillStyle = "#b8d5d0";
+        ctx.textAlign = "left";
+        ctx.fillText(`PITCH  ${(drone.rotorAngle * 180 / Math.PI).toFixed(1)} deg`, x + 8, y + 28);
+        ctx.fillText(`CUP DRAG  ${(drone.cupOpenness * 100).toFixed(0)}%`, x + 8, y + 43);
+        ctx.fillText(`WIND SHEAR  ${(drone.windShear || 0).toFixed(0)} m/s2`, x + 8, y + 58);
+
+        const duration = backspin.phase === "CALM" ? backspin.interval
+          : backspin.phase === "WARNING" ? backspin.warningDuration : backspin.activeDuration;
+        const ratio = Math.max(0, Math.min(1, 1 - backspin.timer / duration));
+        const angle = -Math.PI / 2 + ratio * TAU;
+        const dialX = x + 150;
+        const dialY = y + 47;
+        const dialColor = backspin.phase === "CALM" ? "#70d7cf" : "#ff7167";
+        ctx.strokeStyle = "#34484b";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(dialX, dialY, 13, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = dialColor;
+        ctx.beginPath(); ctx.arc(dialX, dialY, 13, -Math.PI / 2, angle); ctx.stroke();
+        ctx.fillStyle = dialColor;
+        ctx.font = "7px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(String(Math.ceil(Math.max(0, duration - backspin.timer))), dialX, dialY + 2.5);
+        ctx.font = "7px monospace";
+        ctx.fillText(backspin.phase === "CALM" ? "SURGE" : backspin.phase, dialX, dialY + 27);
+        ctx.textAlign = "left";
+      }
+
+      function drawShockwaves() {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const wave of shockwaves) {
+          ctx.globalAlpha = Math.max(0, wave.life / wave.maxLife);
+          ctx.strokeStyle = "#7debf2";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(wave.x, wave.y, wave.radius, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+
+      function drawHud() {
+        ctx.fillStyle = "rgba(9,16,20,.78)";
+        ctx.fillRect(664, 48, 256, 50);
+        ctx.strokeStyle = "#52676a";
+        ctx.strokeRect(664.5, 48.5, 255, 49);
+        ctx.fillStyle = "#9cacaa";
+        ctx.font = "9px monospace";
+        ctx.fillText("PITCH", 674, 65);
+        ctx.fillText("CUP FLARE", 762, 65);
+        ctx.fillText("THRUST", 852, 65);
+        drawBar(674, 75, 76, 8, (drone.rotorAngle + .85) / 1.7, "#61d9e2");
+        drawBar(762, 75, 72, 8, drone.cupOpenness, "#61d9e2");
+        drawBar(852, 75, 56, 8, 1 - drone.thrustCooldown / 1.15, drone.thrustCooldown > 0 ? "#718083" : "#63e6d5");
+
+        ctx.fillStyle = "#9cacaa";
+        ctx.font = "9px monospace";
+        ctx.fillText("PIT SHIELDS", 52, 83);
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = i < drone.energy ? "#f47d67" : "#3b4748";
+          ctx.fillRect(52 + i * 18, 91, 14, 7);
+        }
+        if (backspin.phase !== "CALM") {
+          ctx.fillStyle = "#ff9070";
+          ctx.font = "bold 10px monospace";
+          ctx.fillText(backspin.phase === "WARNING" ? "SURGE INCOMING" : "BACKSPIN TORQUE", 130, 97);
+        }
+
+        const level = LEVELS[gameState.stageIndex];
+        const syncSeconds = level.syncSeconds;
+        const progress = Math.min(1, gameState.syncTimer / syncSeconds);
+        ctx.fillStyle = "rgba(9,16,20,.84)";
+        ctx.fillRect(260, 40, 400, 58);
+        ctx.strokeStyle = "#52676a";
+        ctx.strokeRect(260.5, 40.5, 399, 57);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#a9bbb4";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText(`STAGE ${gameState.stageIndex + 1} / ${level.name}`, 272, 52);
+        ctx.textAlign = "right";
+        ctx.fillText(formatTime(gameState.elapsed), 648, 52);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ced8cd";
+        ctx.font = "bold 10px monospace";
+        ctx.fillText("GRID EQUALIZATION", 460, 65);
+        drawBar(307, 70, 306, 9, progress, progress >= 1 ? "#55e49a" : "#60d6da");
+        ctx.fillStyle = "#a7b5ad";
+        ctx.font = "8px monospace";
+        ctx.fillText(`LOCK ${gameState.syncTimer.toFixed(1)} / ${syncSeconds.toFixed(1)} SEC`, 460, 91);
+        ctx.textAlign = "left";
+
+        if (gameState.mode === "PLAYING") {
+          ctx.fillStyle = "rgba(8,15,19,.58)";
+          ctx.fillRect(52, 497, 350, 50);
+          ctx.fillStyle = "#aab9b5";
+          ctx.font = "9px monospace";
+          ctx.fillText("A/D tilt  W/S flare  SPACE thrust  P pause", 62, 514);
+          ctx.fillText(`H help  I assist:${assistMode ? "ON" : "OFF"}  G speed:${gameSpeed.toFixed(2)}x  M volume`, 62, 532);
+        }
+        drawTelemetry();
+      }
+
+      function formatTime(seconds) {
+        const whole = Math.floor(seconds);
+        return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+      }
+
+      function drawBar(x, y, width, height, amount, color) {
+        ctx.fillStyle = "#253237";
+        ctx.fillRect(x, y, width, height);
+        ctx.fillStyle = color;
+        ctx.fillRect(x + 1, y + 1, Math.max(0, (width - 2) * Math.max(0, Math.min(1, amount))), height - 2);
+        ctx.strokeStyle = "#607477";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + .5, y + .5, width - 1, height - 1);
+      }
+
+      function drawOverlay(title, lines, accent, prompt) {
+        ctx.fillStyle = "rgba(7,13,17,.82)";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.strokeStyle = "rgba(94,205,213,.34)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(154.5, 144.5, 651, 365);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        for (const [x, y, sx, sy] of [
+          [154, 144, 1, 1], [806, 144, -1, 1],
+          [154, 510, 1, -1], [806, 510, -1, -1]
+        ]) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + sy * 18);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + sx * 18, y);
+          ctx.stroke();
+        }
+        ctx.textAlign = "center";
+        ctx.fillStyle = accent;
+        ctx.font = "bold 27px monospace";
+        ctx.fillText(title, WIDTH / 2, 207);
+        ctx.fillStyle = "#e1e6d8";
+        ctx.font = "12px monospace";
+        lines.forEach((line, index) => ctx.fillText(line, WIDTH / 2, 248 + index * 23));
+        if (prompt) {
+          ctx.fillStyle = "#67e0e5";
+          ctx.font = "bold 12px monospace";
+          ctx.fillText(prompt, WIDTH / 2, 405);
+          ctx.fillStyle = "#98aaa6";
+          ctx.font = "10px monospace";
+          ctx.fillText("Mouse aim · I 4s assist · M volume · G speed", WIDTH / 2, 430);
+        }
+        ctx.textAlign = "left";
+      }
+
+      function render() {
+        ctx.save();
+        if (shakeTime > 0) {
+          const decay = Math.min(1, shakeTime / Math.max(.001, shakeDuration));
+          ctx.translate(
+            Math.sin(currentTime * 83) * shakeIntensity * decay,
+            Math.cos(currentTime * 97) * shakeIntensity * decay
+          );
+        }
+        drawBackground();
+        drawWindZones();
+        towers.forEach(drawTower);
+        drawParticles();
+        drawShockwaves();
+        drawBackspinVignette();
+        drawTrajectory();
+        drawDrone();
+        drawHud();
+
+        if (gameState.mode === "START") {
+          drawOverlay("G0917 / DYNAMO ANEMOMETER", [
+            "MAGNETIC DRONE PILOTING / GENERATOR SYNCHRONIZATION",
+            "FIVE TURBINE-PIT STAGES / ONE SHADOW THREE SECONDS BEHIND",
+            "EQUALIZE EVERY FLYWHEEL TO OPEN THE GRID LOCK.",
+            `SELECT STAGE 1-5  /  ASSIST ${assistMode ? "ON" : "OFF"}  /  SPEED ${gameSpeed.toFixed(2)}x`,
+            `AUDIO ${volumeMode === 2 ? "MUTED" : volumeMode === 1 ? "LOW" : "ON"}`
+          ], "#70e5e9", "ENTER / SPACE  BRIEFING     H  HOW TO PILOT");
+          for (let i = 0; i < LEVELS.length; i++) {
+            const x = 340 + i * 70;
+            ctx.fillStyle = i === gameState.stageIndex ? "#70e5e9" : "#597477";
+            ctx.beginPath(); ctx.arc(x, 470, 5, 0, TAU); ctx.fill();
+            ctx.fillStyle = "#a9bbb4";
+            ctx.font = "8px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(String(i + 1), x, 489);
+          }
+          ctx.textAlign = "left";
+        } else if (gameState.mode === "BRIEFING") {
+          const level = LEVELS[gameState.stageIndex];
+          drawOverlay(`STAGE ${gameState.stageIndex + 1} BRIEFING`, [
+            level.name,
+            `${level.towers.length} DYNAMOS / SYNC WINDOW ${level.syncSeconds.toFixed(1)} SECONDS`,
+            `WIND ZONES ${level.windZones.length} / BACKSPIN EVERY ${level.backspinInterval} SECONDS`,
+            "Hold at a flywheel hub to transfer rotor energy.",
+            "H opens the pilot guide. I toggles four-second shadow assist."
+          ], "#70e5e9", "ENTER / SPACE  DEPLOY     H  PILOT GUIDE");
+        } else if (gameState.mode === "HELP") {
+          drawOverlay("HOW TO PILOT", [
+            "A / D OR ARROWS   TILT ROTOR PITCH",
+            "W / S OR ARROWS   FLARE / FEATHER CUPS",
+            "SPACE              MICRO-THRUSTER BURST",
+            "M AUDIO  /  G SPEED  /  I ASSIST  /  P PAUSE",
+            "H / ESC             RETURN TO FLIGHT",
+            "1-5 SELECT STAGE AT TITLE  /  R RESTART",
+            "Keep clear of your delayed echo; feather during backspin."
+          ], "#70e5e9", "PRESS H OR ESC TO RETURN");
+        } else if (gameState.mode === "PAUSED") {
+          drawOverlay("FLIGHT PAUSED", [
+            `STAGE ${gameState.stageIndex + 1} / ${LEVELS[gameState.stageIndex].name}`,
+            `ELAPSED ${formatTime(gameState.elapsed)}  /  SYNC ${gameState.syncTimer.toFixed(1)} SEC`,
+            "Your drone, towers, shadow, and surge timer are frozen."
+          ], "#70e5e9", "P / ESC / ENTER  RESUME     R  RESTART");
+        } else if (gameState.mode === "STAGE_CLEAR") {
+          const nextStage = gameState.stageIndex + 1 < LEVELS.length;
+          const summary = gameState.summary;
+          drawOverlay(nextStage ? "STAGE SYNCHRONIZED" : "CORE SYNCHRONIZED", [
+            `STAGE ${summary.stage} / ${summary.name} COMPLETE`,
+            `ELAPSED ${formatTime(summary.elapsed)}  /  BEST LOCK ${summary.bestHold.toFixed(1)} SEC`,
+            `GRID SCORE ${String(summary.score).padStart(5, "0")}  /  NEXT ${nextStage ? LEVELS[gameState.stageIndex + 1].name : "ALL SYSTEMS STABLE"}`,
+            "A celebratory surge has energized every induction coil."
+          ], "#66efa5", nextStage ? "ENTER / SPACE  CONTINUE TO NEXT STAGE" : "ENTER / SPACE  REPLAY ALL FIVE STAGES");
+        } else if (gameState.mode === "GAME_OVER") {
+          drawOverlay("DRONE LOST", [
+            `FAILURE: ${gameState.summary.cause}`,
+            `STAGE ${gameState.summary.stage}  /  SURVIVED ${formatTime(gameState.summary.elapsed)}`,
+            "Shields depleted. Your stage progress is ready to retry."
+          ], "#ff796c", "R  INSTANT RESTART     ENTER / SPACE  RETRY");
+        } else if (gameState.mode === "COMPLETE") {
+          drawOverlay("THE DYNAMO CORE", [
+            "ALL FIVE STAGES SYNCHRONIZED.",
+            `FINAL ELAPSED TIME ${formatTime(gameState.elapsed)}`,
+            `ASSIST ${assistMode ? "ON" : "OFF"}  /  SPEED ${gameSpeed.toFixed(2)}x`
+          ], "#66efa5", "ENTER / SPACE  RETURN TO BRIEFING");
+        }
+        if (gameState.mode === "STAGE_CLEAR" || gameState.mode === "COMPLETE") drawCelebration();
+        ctx.restore();
+      }
+
+      function drawBackspinVignette() {
+        if (backspin.phase !== "WARNING") return;
+        const pulse = .35 + .65 * Math.abs(Math.sin(currentTime * 10));
+        const vignette = ctx.createRadialGradient(480, 320, 200, 480, 320, 690);
+        vignette.addColorStop(0, "rgba(255,35,30,0)");
+        vignette.addColorStop(.72, `rgba(255,35,30,${.025 * pulse})`);
+        vignette.addColorStop(1, `rgba(255,35,30,${.36 * pulse})`);
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      }
+
+      function drawCelebration() {
+        const pulse = .6 + .4 * Math.sin(currentTime * 8);
+        ctx.save();
+        ctx.globalAlpha = .4 + pulse * .35;
+        ctx.strokeStyle = "#78fff0";
+        ctx.shadowColor = "#6ef8ec";
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2;
+        towers.forEach((tower, index) => {
+          const radius = 76 + ((currentTime * 85 + index * 32) % 70);
+          ctx.beginPath();
+          ctx.arc(tower.x, tower.y, radius, 0, TAU);
+          ctx.stroke();
+        });
+        for (let i = 0; i < towers.length - 1; i++) {
+          const first = towers[i];
+          const second = towers[i + 1];
+          ctx.beginPath();
+          ctx.moveTo(first.x, first.y);
+          const midX = (first.x + second.x) / 2;
+          const midY = (first.y + second.y) / 2 + Math.sin(currentTime * 24 + i) * 55;
+          ctx.lineTo(midX, midY);
+          ctx.lineTo(second.x, second.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function updateTitleSimulation(dt) {
+        currentTime += dt;
+        drone.x = 480 + Math.sin(currentTime * .62) * 92;
+        drone.y = 176 + Math.sin(currentTime * 1.15) * 34;
+        drone.rotorAngle = Math.sin(currentTime * .48) * .32;
+        drone.cupOpenness = .38 + .24 * (.5 + .5 * Math.sin(currentTime * .8));
+        for (const tower of towers) {
+          tower.rpm = tower.initialRpm + Math.sin(currentTime * .5 + tower.phase) * 5;
+        }
+        emitWindParticles(dt);
+        updateParticles(dt);
+      }
+
+      function frame(timestamp) {
+        const realDt = lastTime === 0 ? 0 : Math.max(0, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+        frameStats.elapsed += realDt;
+        frameStats.frames += 1;
+        if (frameStats.elapsed >= .5) {
+          frameStats.fps = Math.round(frameStats.frames / frameStats.elapsed);
+          frameStats.elapsed = 0;
+          frameStats.frames = 0;
+        }
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - realDt);
+
+        let dt = Math.min(.033, realDt) * gameSpeed;
+        if (hitStopRemaining > 0) {
+          hitStopRemaining = Math.max(0, hitStopRemaining - realDt);
+          dt = 0;
+        } else if (dt > 0) {
+          if (gameState.mode === "PLAYING") update(dt);
+          else if (gameState.mode === "START" || gameState.mode === "BRIEFING"
+            || (gameState.mode === "HELP" && ["START", "BRIEFING"].includes(gameState.returnMode))) {
+            updateTitleSimulation(dt);
+          } else if (["STAGE_CLEAR", "GAME_OVER", "COMPLETE"].includes(gameState.mode)) {
+            currentTime += dt;
+            updateParticles(dt);
+          }
+        }
+        updateAudio();
+        render();
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
