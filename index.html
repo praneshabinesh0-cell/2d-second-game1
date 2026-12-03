@@ -442,10 +442,11 @@
         const charge = towers.length
           ? towers.reduce((sum, tower) => sum + tower.coilCharge, 0) / towers.length
           : 0;
+        const ambientScale = ["PLAYING", "START", "BRIEFING"].includes(gameState.mode) ? 1 : 0;
         windFilter.frequency.setTargetAtTime(420 + averageOpenness * 1800, now, .08);
-        windGain.gain.setTargetAtTime(.004 + averageOpenness * .018, now, .08);
+        windGain.gain.setTargetAtTime((.004 + averageOpenness * .018) * ambientScale, now, .08);
         coilOscillator.frequency.setTargetAtTime(85 + averageRpm * .9, now, .08);
-        coilGain.gain.setTargetAtTime(.002 + charge * .018, now, .08);
+        coilGain.gain.setTargetAtTime((.002 + charge * .018) * ambientScale, now, .08);
         const alarm = gameState.mode === "PLAYING" && backspin.phase === "WARNING"
           ? .022 * (.5 + .5 * Math.sin(currentTime * 18))
           : gameState.mode === "PLAYING" && backspin.phase === "SPIKE" ? .012 : 0;
