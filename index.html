@@ -58,6 +58,18 @@
       text-transform: uppercase;
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
     @media (max-width: 600px) {
       main { padding: 7px; }
       .caption { font-size: 9px; }
@@ -67,8 +79,9 @@
 <body>
   <main>
     <div class="frame">
-      <canvas id="game" aria-label="Dynamo Anemometer game"></canvas>
+      <canvas id="game" tabindex="0" role="application" aria-label="Dynamo Anemometer. Use A and D to tilt, W and S to adjust rotor cups, and Space for a thrust burst."></canvas>
     </div>
+    <p id="status" class="sr-only" aria-live="polite" aria-atomic="true"></p>
     <div class="caption">
       <span>G0917 / Turbine pit operations</span>
       <span>1–5 select a stage · Synchronize every flywheel to proceed</span>
@@ -83,6 +96,7 @@
       const HEIGHT = 640;
       const TAU = Math.PI * 2;
       const canvas = document.querySelector("#game");
+      const status = document.querySelector("#status");
       const ctx = canvas.getContext("2d");
       const LEVELS = [
         {
@@ -278,6 +292,11 @@
         canvas.height = Math.round(HEIGHT * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
+
+      function announce(message) {
+        status.textContent = message;
+      }
+
       loadPreferences();
       window.addEventListener("resize", resizeCanvas);
       resizeCanvas();
@@ -389,6 +408,7 @@
         const level = LEVELS[stageIndex];
         gameState.stageIndex = stageIndex;
         gameState.mode = mode;
+        if (mode === "BRIEFING") announce(`Stage ${stageIndex + 1} briefing: ${LEVELS[stageIndex].name}.`);
         gameState.elapsed = 0;
         if (stageIndex === 0) gameState.campaignElapsed = 0;
         gameState.syncTimer = 0;
@@ -448,6 +468,9 @@
 
       function setState(next) {
         gameState.mode = next;
+        if (next === "STAGE_CLEAR") announce(`Stage ${gameState.stageIndex + 1} synchronized.`);
+        if (next === "GAME_OVER") announce(`Drone lost: ${gameState.failureCause}. Press R to restart.`);
+        if (next === "COMPLETE") announce("Campaign complete. All five stages synchronized.");
         if (next === "STAGE_CLEAR") {
           const record = recordStageClear(gameState.stageIndex, gameState.elapsed);
           gameState.summary = {
@@ -615,14 +638,26 @@
           return;
         }
         if (event.code === "KeyH" && !event.repeat) {
-          if (gameState.mode === "HELP") gameState.mode = gameState.returnMode;
-          else openHelp();
+          if (gameState.mode === "HELP") {
+            gameState.mode = gameState.returnMode;
+            announce("Pilot guide closed.");
+          } else {
+            openHelp();
+            announce("Pilot guide opened.");
+          }
           return;
         }
         if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
-          if (gameState.mode === "PLAYING") gameState.mode = "PAUSED";
-          else if (gameState.mode === "PAUSED") gameState.mode = "PLAYING";
-          else if (gameState.mode === "HELP") gameState.mode = gameState.returnMode;
+          if (gameState.mode === "PLAYING") {
+            gameState.mode = "PAUSED";
+            announce("Flight paused.");
+          } else if (gameState.mode === "PAUSED") {
+            gameState.mode = "PLAYING";
+            announce("Flight resumed.");
+          } else if (gameState.mode === "HELP") {
+            gameState.mode = gameState.returnMode;
+            announce("Pilot guide closed.");
+          }
           return;
         }
         if (event.code === "Enter" || event.code === "Space") {
@@ -675,6 +710,7 @@
       window.addEventListener("keydown", inputDown);
       window.addEventListener("keyup", inputUp);
       window.addEventListener("blur", () => keys.clear());
+      canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
       function canvasPoint(event) {
         const rect = canvas.getBoundingClientRect();
