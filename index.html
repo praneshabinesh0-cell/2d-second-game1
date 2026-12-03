@@ -1703,7 +1703,7 @@
         }
         if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - realDt);
 
-        let dt = Math.min(.033, realDt) * gameSpeed;
+        let dt = Math.min(.033, Math.min(.033, realDt) * gameSpeed);
         if (hitStopRemaining > 0) {
           hitStopRemaining = Math.max(0, hitStopRemaining - realDt);
           dt = 0;
