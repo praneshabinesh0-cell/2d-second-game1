@@ -263,8 +263,28 @@
       let frameStats = { fps: 60, elapsed: 0, frames: 0 };
       let controlBuffer = { tilt: 0, cup: 0, tiltExpiresAt: 0, cupExpiresAt: 0 };
 
+      function readStoredJson(key, fallback) {
+        try {
+          const stored = localStorage.getItem(key);
+          return stored ? JSON.parse(stored) : fallback;
+        } catch (error) {
+          console.warn(`Unable to read saved game data (${key}):`, error);
+          return fallback;
+        }
+      }
+
+      function writeStoredJson(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (error) {
+          console.error(`Unable to save game data (${key}):`, error);
+          announce("Game progress could not be saved in this browser.");
+        }
+      }
+
       function loadPreferences() {
-        const saved = JSON.parse(localStorage.getItem("dynamo-preferences") || "{}");
+        const saved = readStoredJson("dynamo-preferences", {});
+        if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
         if ([.75, 1, 1.25].includes(saved.gameSpeed)) gameSpeed = saved.gameSpeed;
         if (typeof saved.assistMode === "boolean") assistMode = saved.assistMode;
         if (typeof saved.reduceMotion === "boolean") reduceMotion = saved.reduceMotion;
@@ -275,16 +295,17 @@
       }
 
       function savePreferences() {
-        localStorage.setItem("dynamo-preferences", JSON.stringify({ gameSpeed, assistMode, reduceMotion, volumeMode }));
+        writeStoredJson("dynamo-preferences", { gameSpeed, assistMode, reduceMotion, volumeMode });
       }
 
       function recordStageClear(stageIndex, elapsed) {
         const key = "dynamo-stage-records";
-        const records = JSON.parse(localStorage.getItem(key) || "{}");
+        const stored = readStoredJson(key, {});
+        const records = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
         const previous = records[stageIndex];
         const bestTime = !previous || elapsed < previous.bestTime ? elapsed : previous.bestTime;
         records[stageIndex] = { bestTime, clears: (previous?.clears || 0) + 1 };
-        localStorage.setItem(key, JSON.stringify(records));
+        writeStoredJson(key, records);
         return records[stageIndex];
       }
 
