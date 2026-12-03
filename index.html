@@ -204,7 +204,7 @@
         }
       ];
       const gameState = {
-        mode: "START", stageIndex: 0, elapsed: 0, syncTimer: 0, bestHold: 0,
+        mode: "START", stageIndex: 0, elapsed: 0, campaignElapsed: 0, syncTimer: 0, bestHold: 0,
         failureCause: "", returnMode: "START", summary: null
       };
       const keys = new Set();
@@ -390,6 +390,7 @@
         gameState.stageIndex = stageIndex;
         gameState.mode = mode;
         gameState.elapsed = 0;
+        if (stageIndex === 0) gameState.campaignElapsed = 0;
         gameState.syncTimer = 0;
         gameState.bestHold = 0;
         gameState.failureCause = "";
@@ -453,6 +454,7 @@
             stage: gameState.stageIndex + 1,
             name: LEVELS[gameState.stageIndex].name,
             elapsed: gameState.elapsed,
+            campaignElapsed: gameState.campaignElapsed,
             bestHold: gameState.bestHold,
             bestTime: record.bestTime,
             clears: record.clears,
@@ -764,6 +766,7 @@
       function update(dt) {
         currentTime += dt;
         gameState.elapsed += dt;
+        gameState.campaignElapsed += dt;
         updateBackspin(dt);
         const level = LEVELS[gameState.stageIndex];
         drone.invulnerable = Math.max(0, drone.invulnerable - dt);
@@ -1562,7 +1565,7 @@
         } else if (gameState.mode === "COMPLETE") {
           drawOverlay("THE DYNAMO CORE", [
             "ALL FIVE STAGES SYNCHRONIZED.",
-            `FINAL ELAPSED TIME ${formatTime(gameState.elapsed)}`,
+            `TOTAL CAMPAIGN TIME ${formatTime(gameState.campaignElapsed)}`,
             `ASSIST ${assistMode ? "ON" : "OFF"}  /  SPEED ${gameSpeed.toFixed(2)}x`
           ], "#66efa5", "ENTER / SPACE  RETURN TO BRIEFING");
         }
