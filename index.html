@@ -710,6 +710,13 @@
       window.addEventListener("keydown", inputDown);
       window.addEventListener("keyup", inputUp);
       window.addEventListener("blur", () => keys.clear());
+      document.addEventListener("visibilitychange", () => {
+        keys.clear();
+        if (document.hidden && gameState.mode === "PLAYING") {
+          gameState.mode = "PAUSED";
+          announce("Flight paused because this tab is hidden.");
+        }
+      });
       canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
       function canvasPoint(event) {
