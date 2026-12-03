@@ -309,6 +309,7 @@
       let shakeIntensity = 0;
       let frameStats = { fps: 60, elapsed: 0, frames: 0 };
       let controlBuffer = { tilt: 0, cup: 0, tiltExpiresAt: 0, cupExpiresAt: 0 };
+      let gamepadThrustHeld = false;
 
       function readStoredJson(key, fallback) {
         try {
@@ -888,6 +889,22 @@
         playTone(330, .11, "triangle", .035);
       }
 
+      function pollGamepad() {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        const gamepad = Array.from(pads).find(pad => pad && pad.connected);
+        if (!gamepad) {
+          gamepadThrustHeld = false;
+          return { tilt: 0, cup: 0 };
+        }
+        const deadzone = value => Math.abs(value) < .16 ? 0 : value;
+        const tilt = deadzone(gamepad.axes[0] || 0);
+        const cup = -deadzone(gamepad.axes[1] || 0);
+        const thrustHeld = Boolean(gamepad.buttons[0] && gamepad.buttons[0].pressed);
+        if (thrustHeld && !gamepadThrustHeld) triggerThrust();
+        gamepadThrustHeld = thrustHeld;
+        return { tilt, cup };
+      }
+
       function sampleShadow(timestamp) {
         if (timestamp < 0 || pathHistory.length < 2) return null;
         for (let i = 1; i < pathHistory.length; i++) {
@@ -941,8 +958,9 @@
           - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
         const heldCup = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0)
           - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-        const tiltInput = heldTilt || (currentTime < controlBuffer.tiltExpiresAt ? controlBuffer.tilt : 0);
-        const cupInput = heldCup || (currentTime < controlBuffer.cupExpiresAt ? controlBuffer.cup : 0);
+        const gamepad = pollGamepad();
+        const tiltInput = heldTilt || (currentTime < controlBuffer.tiltExpiresAt ? controlBuffer.tilt : 0) || gamepad.tilt;
+        const cupInput = heldCup || (currentTime < controlBuffer.cupExpiresAt ? controlBuffer.cup : 0) || gamepad.cup;
         if (pointerAim && pointerX !== null) {
           const desired = Math.max(-.82, Math.min(.82, (pointerX - drone.x) / 230));
           drone.rotorAngle += (desired - drone.rotorAngle) * Math.min(1, dt * 2.5);
