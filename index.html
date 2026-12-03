@@ -246,6 +246,7 @@
       let volumeMode = 0;
       let gameSpeed = 1;
       let assistMode = false;
+      let reduceMotion = false;
       let windParticleClock = 0;
       const backspin = {
         phase: "CALM", timer: 0, interval: 28, warningDuration: 1.5,
@@ -266,6 +267,7 @@
         const saved = JSON.parse(localStorage.getItem("dynamo-preferences") || "{}");
         if ([.75, 1, 1.25].includes(saved.gameSpeed)) gameSpeed = saved.gameSpeed;
         if (typeof saved.assistMode === "boolean") assistMode = saved.assistMode;
+        if (typeof saved.reduceMotion === "boolean") reduceMotion = saved.reduceMotion;
         if ([0, 1, 2].includes(saved.volumeMode)) {
           volumeMode = saved.volumeMode;
           audioMuted = volumeMode === 2;
@@ -273,7 +275,7 @@
       }
 
       function savePreferences() {
-        localStorage.setItem("dynamo-preferences", JSON.stringify({ gameSpeed, assistMode, volumeMode }));
+        localStorage.setItem("dynamo-preferences", JSON.stringify({ gameSpeed, assistMode, reduceMotion, volumeMode }));
       }
 
       function recordStageClear(stageIndex, elapsed) {
@@ -399,6 +401,7 @@
       }
 
       function requestShake(intensity, duration) {
+        if (reduceMotion) return;
         shakeIntensity = Math.max(shakeIntensity, intensity);
         shakeDuration = Math.max(shakeDuration, duration);
         shakeTime = Math.max(shakeTime, duration);
@@ -638,6 +641,12 @@
         }
         if (event.code === "KeyI" && !event.repeat) {
           assistMode = !assistMode;
+          savePreferences();
+          return;
+        }
+        if (event.code === "KeyV" && !event.repeat) {
+          reduceMotion = !reduceMotion;
+          if (reduceMotion) shakeTime = 0;
           savePreferences();
           return;
         }
@@ -1494,7 +1503,7 @@
           ctx.fillStyle = "#aab9b5";
           ctx.font = "9px monospace";
           ctx.fillText("A/D tilt  W/S flare  SPACE thrust  P pause", 62, 514);
-          ctx.fillText(`H help  F fullscreen  I assist:${assistMode ? "ON" : "OFF"}  G ${gameSpeed.toFixed(2)}x  M volume`, 62, 532);
+          ctx.fillText(`H help  F fullscreen  I assist  V motion:${reduceMotion ? "REDUCED" : "FULL"}  G ${gameSpeed.toFixed(2)}x`, 62, 532);
         }
         drawTelemetry();
       }
@@ -1574,7 +1583,7 @@
             "MAGNETIC DRONE PILOTING / GENERATOR SYNCHRONIZATION",
             "FIVE TURBINE-PIT STAGES / ONE SHADOW THREE SECONDS BEHIND",
             "EQUALIZE EVERY FLYWHEEL TO OPEN THE GRID LOCK.",
-            `SELECT STAGE 1-5  /  ASSIST ${assistMode ? "ON" : "OFF"}  /  SPEED ${gameSpeed.toFixed(2)}x`,
+            `SELECT 1-5  /  ASSIST ${assistMode ? "ON" : "OFF"}  /  MOTION ${reduceMotion ? "REDUCED" : "FULL"}`,
             `AUDIO ${volumeMode === 2 ? "MUTED" : volumeMode === 1 ? "LOW" : "ON"}`
           ], "#70e5e9", "ENTER / SPACE  BRIEFING     H  HOW TO PILOT");
           for (let i = 0; i < LEVELS.length; i++) {
@@ -1601,7 +1610,8 @@
             "A / D OR ARROWS   TILT ROTOR PITCH",
             "W / S OR ARROWS   FLARE / FEATHER CUPS",
             "SPACE              MICRO-THRUSTER BURST",
-            "M AUDIO  /  G SPEED  /  I ASSIST  /  P PAUSE",
+            "M AUDIO  /  G SPEED  /  I ASSIST  /  V REDUCED MOTION",
+            "P PAUSE  /  F FULLSCREEN",
             "F FULLSCREEN",
             "H / ESC             RETURN TO FLIGHT",
             "1-5 SELECT STAGE AT TITLE  /  R RESTART",
