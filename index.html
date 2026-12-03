@@ -262,6 +262,16 @@
         localStorage.setItem("dynamo-preferences", JSON.stringify({ gameSpeed, assistMode, volumeMode }));
       }
 
+      function recordStageClear(stageIndex, elapsed) {
+        const key = "dynamo-stage-records";
+        const records = JSON.parse(localStorage.getItem(key) || "{}");
+        const previous = records[stageIndex];
+        const bestTime = !previous || elapsed < previous.bestTime ? elapsed : previous.bestTime;
+        records[stageIndex] = { bestTime, clears: (previous?.clears || 0) + 1 };
+        localStorage.setItem(key, JSON.stringify(records));
+        return records[stageIndex];
+      }
+
       function resizeCanvas() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.round(WIDTH * dpr);
@@ -438,11 +448,14 @@
       function setState(next) {
         gameState.mode = next;
         if (next === "STAGE_CLEAR") {
+          const record = recordStageClear(gameState.stageIndex, gameState.elapsed);
           gameState.summary = {
             stage: gameState.stageIndex + 1,
             name: LEVELS[gameState.stageIndex].name,
             elapsed: gameState.elapsed,
             bestHold: gameState.bestHold,
+            bestTime: record.bestTime,
+            clears: record.clears,
             score: Math.max(0, Math.round(LEVELS[gameState.stageIndex].syncSeconds * 1000 - gameState.elapsed * 8))
           };
           playTone(740, .25, "triangle", .05);
@@ -1536,6 +1549,7 @@
           drawOverlay(nextStage ? "STAGE SYNCHRONIZED" : "CORE SYNCHRONIZED", [
             `STAGE ${summary.stage} / ${summary.name} COMPLETE`,
             `ELAPSED ${formatTime(summary.elapsed)}  /  BEST LOCK ${summary.bestHold.toFixed(1)} SEC`,
+            `PERSONAL BEST ${formatTime(summary.bestTime)}  /  CLEARS ${summary.clears}`,
             `GRID SCORE ${String(summary.score).padStart(5, "0")}  /  NEXT ${nextStage ? LEVELS[gameState.stageIndex + 1].name : "ALL SYSTEMS STABLE"}`,
             "A celebratory surge has energized every induction coil."
           ], "#66efa5", nextStage ? "ENTER / SPACE  CONTINUE TO NEXT STAGE" : "ENTER / SPACE  REPLAY ALL FIVE STAGES");
