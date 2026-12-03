@@ -351,8 +351,9 @@
         const stored = readStoredJson(key, {});
         const records = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
         const previous = records[stageIndex];
-        const bestTime = !previous || elapsed < previous.bestTime ? elapsed : previous.bestTime;
-        records[stageIndex] = { bestTime, clears: (previous?.clears || 0) + 1 };
+        const validPrevious = previous && Number.isFinite(previous.bestTime) && Number.isInteger(previous.clears);
+        const bestTime = !validPrevious || elapsed < previous.bestTime ? elapsed : previous.bestTime;
+        records[stageIndex] = { bestTime, clears: validPrevious ? previous.clears + 1 : 1 };
         writeStoredJson(key, records);
         return records[stageIndex];
       }
