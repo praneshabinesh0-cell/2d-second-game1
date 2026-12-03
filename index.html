@@ -632,6 +632,10 @@
           savePreferences();
           return;
         }
+        if (event.code === "KeyF" && !event.repeat) {
+          toggleFullscreen();
+          return;
+        }
         if (event.code === "KeyI" && !event.repeat) {
           assistMode = !assistMode;
           savePreferences();
@@ -707,6 +711,21 @@
       }
 
       function inputUp(event) { keys.delete(event.code); }
+
+      async function toggleFullscreen() {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+          else {
+            announce("Fullscreen is not supported by this browser.");
+            return;
+          }
+        } catch (error) {
+          console.error("Unable to toggle fullscreen:", error);
+          announce("Fullscreen could not be changed. Check browser permissions.");
+        }
+      }
+
       window.addEventListener("keydown", inputDown);
       window.addEventListener("keyup", inputUp);
       window.addEventListener("blur", () => keys.clear());
@@ -716,6 +735,9 @@
           gameState.mode = "PAUSED";
           announce("Flight paused because this tab is hidden.");
         }
+      });
+      document.addEventListener("fullscreenchange", () => {
+        announce(document.fullscreenElement ? "Fullscreen enabled." : "Fullscreen disabled.");
       });
       canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
 
@@ -1471,7 +1493,7 @@
           ctx.fillStyle = "#aab9b5";
           ctx.font = "9px monospace";
           ctx.fillText("A/D tilt  W/S flare  SPACE thrust  P pause", 62, 514);
-          ctx.fillText(`H help  I assist:${assistMode ? "ON" : "OFF"}  G speed:${gameSpeed.toFixed(2)}x  M volume`, 62, 532);
+          ctx.fillText(`H help  F fullscreen  I assist:${assistMode ? "ON" : "OFF"}  G ${gameSpeed.toFixed(2)}x  M volume`, 62, 532);
         }
         drawTelemetry();
       }
@@ -1522,7 +1544,7 @@
           ctx.fillText(prompt, WIDTH / 2, 405);
           ctx.fillStyle = "#98aaa6";
           ctx.font = "10px monospace";
-          ctx.fillText("Mouse aim · I 4s assist · M volume · G speed", WIDTH / 2, 430);
+          ctx.fillText("Mouse aim · F fullscreen · I assist · M volume · G speed", WIDTH / 2, 430);
         }
         ctx.textAlign = "left";
       }
@@ -1579,6 +1601,7 @@
             "W / S OR ARROWS   FLARE / FEATHER CUPS",
             "SPACE              MICRO-THRUSTER BURST",
             "M AUDIO  /  G SPEED  /  I ASSIST  /  P PAUSE",
+            "F FULLSCREEN",
             "H / ESC             RETURN TO FLIGHT",
             "1-5 SELECT STAGE AT TITLE  /  R RESTART",
             "Keep clear of your delayed echo; feather during backspin."
