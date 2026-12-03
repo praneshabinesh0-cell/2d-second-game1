@@ -1174,7 +1174,7 @@
         if (inRange) {
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = .12 + .08 * Math.sin(currentTime * 5 + tower.phase);
+          ctx.globalAlpha = reduceMotion ? .16 : .12 + .08 * Math.sin(currentTime * 5 + tower.phase);
           ctx.fillStyle = "#48ffa0";
           ctx.shadowColor = "#48ffa0";
           ctx.shadowBlur = 28;
@@ -1304,7 +1304,7 @@
           ctx.globalCompositeOperation = "lighter";
           ctx.strokeStyle = "#c094ff";
           ctx.lineWidth = 1.4;
-          for (let bolt = 0; bolt < 4; bolt++) {
+          for (let bolt = 0; !reduceMotion && bolt < 4; bolt++) {
             const angle = currentTime * 5 + bolt * TAU / 4;
             ctx.beginPath();
             ctx.moveTo(Math.cos(angle) * shadow.radius, Math.sin(angle) * shadow.radius);
@@ -1672,7 +1672,7 @@
       }
 
       function drawBackspinVignette() {
-        if (backspin.phase !== "WARNING") return;
+        if (reduceMotion || backspin.phase !== "WARNING") return;
         const pulse = .35 + .65 * Math.abs(Math.sin(currentTime * 10));
         const vignette = ctx.createRadialGradient(480, 320, 200, 480, 320, 690);
         vignette.addColorStop(0, "rgba(255,35,30,0)");
@@ -1683,7 +1683,7 @@
       }
 
       function drawCelebration() {
-        const pulse = .6 + .4 * Math.sin(currentTime * 8);
+        const pulse = reduceMotion ? .8 : .6 + .4 * Math.sin(currentTime * 8);
         ctx.save();
         ctx.globalAlpha = .4 + pulse * .35;
         ctx.strokeStyle = "#78fff0";
@@ -1691,7 +1691,7 @@
         ctx.shadowBlur = 14;
         ctx.lineWidth = 2;
         towers.forEach((tower, index) => {
-          const radius = 76 + ((currentTime * 85 + index * 32) % 70);
+          const radius = reduceMotion ? 100 : 76 + ((currentTime * 85 + index * 32) % 70);
           ctx.beginPath();
           ctx.arc(tower.x, tower.y, radius, 0, TAU);
           ctx.stroke();
@@ -1702,7 +1702,7 @@
           ctx.beginPath();
           ctx.moveTo(first.x, first.y);
           const midX = (first.x + second.x) / 2;
-          const midY = (first.y + second.y) / 2 + Math.sin(currentTime * 24 + i) * 55;
+          const midY = (first.y + second.y) / 2 + (reduceMotion ? 0 : Math.sin(currentTime * 24 + i) * 55);
           ctx.lineTo(midX, midY);
           ctx.lineTo(second.x, second.y);
           ctx.stroke();
