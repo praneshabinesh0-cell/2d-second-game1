@@ -951,6 +951,7 @@
               drone.vx -= 1.45 * normalVelocity * dx / safeDistance;
               drone.vy -= 1.45 * normalVelocity * dy / safeDistance;
               burst(tower.x + dx / safeDistance * 33, tower.y + dy / safeDistance * 33, "#ffd27a", 5);
+              if (normalVelocity < -190) takeDamage("TURBINE CRASH");
             }
           }
 
