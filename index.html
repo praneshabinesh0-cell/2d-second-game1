@@ -39,6 +39,41 @@
       box-shadow: 0 18px 70px #0009, 0 0 0 5px #0b1115;
     }
 
+    .touch-controls { display: none; }
+
+    @media (pointer: coarse) {
+      .touch-controls {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        left: 12px;
+        z-index: 1;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+
+      .touch-group {
+        display: flex;
+        gap: 7px;
+        pointer-events: auto;
+      }
+
+      .touch-controls button {
+        min-width: 46px;
+        min-height: 46px;
+        border: 1px solid #78cbd0a8;
+        border-radius: 8px;
+        background: #10242acc;
+        color: #b6f3ef;
+        font: bold 15px monospace;
+        touch-action: none;
+      }
+
+      .touch-controls button:active { background: #277780; }
+    }
+
     canvas {
       display: block;
       width: 100%;
@@ -80,6 +115,18 @@
   <main>
     <div class="frame">
       <canvas id="game" tabindex="0" role="application" aria-label="Dynamo Anemometer. Use A and D to tilt, W and S to adjust rotor cups, and Space for a thrust burst."></canvas>
+      <div class="touch-controls" aria-label="Touch flight controls">
+        <div class="touch-group">
+          <button type="button" data-key="KeyA" aria-label="Tilt left">◀</button>
+          <button type="button" data-key="KeyD" aria-label="Tilt right">▶</button>
+          <button type="button" data-key="KeyW" aria-label="Open rotor cups">+</button>
+          <button type="button" data-key="KeyS" aria-label="Feather rotor cups">−</button>
+        </div>
+        <div class="touch-group">
+          <button type="button" data-action="thrust" aria-label="Micro-thruster">↑</button>
+          <button type="button" data-action="pause" aria-label="Pause or resume">Ⅱ</button>
+        </div>
+      </div>
     </div>
     <p id="status" class="sr-only" aria-live="polite" aria-atomic="true"></p>
     <div class="caption">
@@ -805,6 +852,28 @@
       });
       canvas.addEventListener("pointerup", event => {
         if (event.pointerType !== "mouse") pointerAim = false;
+      });
+
+      document.querySelectorAll(".touch-controls button").forEach(button => {
+        const key = button.dataset.key;
+        const action = button.dataset.action;
+        button.addEventListener("pointerdown", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          button.setPointerCapture(event.pointerId);
+          if (key) keys.add(key);
+          if (action === "thrust") triggerThrust();
+          if (action === "pause" && gameState.mode === "PLAYING") gameState.mode = "PAUSED";
+          else if (action === "pause" && gameState.mode === "PAUSED") gameState.mode = "PLAYING";
+        });
+        const release = event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (key) keys.delete(key);
+        };
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
       });
 
       function triggerThrust() {
