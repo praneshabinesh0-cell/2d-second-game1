@@ -260,7 +260,7 @@
       let shakeDuration = 0;
       let shakeIntensity = 0;
       let frameStats = { fps: 60, elapsed: 0, frames: 0 };
-      let controlBuffer = { tilt: 0, cup: 0, expiresAt: 0 };
+      let controlBuffer = { tilt: 0, cup: 0, tiltExpiresAt: 0, cupExpiresAt: 0 };
 
       function loadPreferences() {
         const saved = JSON.parse(localStorage.getItem("dynamo-preferences") || "{}");
@@ -458,7 +458,7 @@
         drone.windShear = 0;
         drone.accelX = 0;
         drone.accelY = 0;
-        controlBuffer = { tilt: 0, cup: 0, expiresAt: 0 };
+        controlBuffer = { tilt: 0, cup: 0, tiltExpiresAt: 0, cupExpiresAt: 0 };
       }
 
       function resetGame() {
@@ -698,12 +698,12 @@
         if (event.code === "KeyA" || event.code === "KeyD" || event.code === "ArrowLeft" || event.code === "ArrowRight") {
           controlBuffer.tilt = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0)
             - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-          controlBuffer.expiresAt = currentTime + .12;
+          controlBuffer.tiltExpiresAt = currentTime + .12;
         }
         if (event.code === "KeyW" || event.code === "KeyS" || event.code === "ArrowUp" || event.code === "ArrowDown") {
           controlBuffer.cup = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0)
             - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-          controlBuffer.expiresAt = currentTime + .12;
+          controlBuffer.cupExpiresAt = currentTime + .12;
         }
         if (event.code === "Space" && gameState.mode === "PLAYING" && !event.repeat) {
           triggerThrust();
@@ -842,8 +842,8 @@
           - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
         const heldCup = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0)
           - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-        const tiltInput = heldTilt || (currentTime < controlBuffer.expiresAt ? controlBuffer.tilt : 0);
-        const cupInput = heldCup || (currentTime < controlBuffer.expiresAt ? controlBuffer.cup : 0);
+        const tiltInput = heldTilt || (currentTime < controlBuffer.tiltExpiresAt ? controlBuffer.tilt : 0);
+        const cupInput = heldCup || (currentTime < controlBuffer.cupExpiresAt ? controlBuffer.cup : 0);
         if (pointerAim && pointerX !== null) {
           const desired = Math.max(-.82, Math.min(.82, (pointerX - drone.x) / 230));
           drone.rotorAngle += (desired - drone.rotorAngle) * Math.min(1, dt * 2.5);
